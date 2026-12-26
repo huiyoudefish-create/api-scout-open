@@ -1,0 +1,24 @@
+{
+  "_apiScoutSynthetic": true,
+  "log": {
+    "version": "1.2",
+    "creator": {
+      "name": "API Scout fictional data",
+      "version": "1"
+    },
+    "entries": [
+      {},
+      {
+        "request": {
+          "method": "GET"
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.scout.test/api/air"
+        }
+      }
+    ]
+  }
+}

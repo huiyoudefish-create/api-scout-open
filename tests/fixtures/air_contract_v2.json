@@ -1,0 +1,87 @@
+{
+  "format": "api-scout.air-contract.v1",
+  "version": 2,
+  "target": "air-demo-b",
+  "method": "GET",
+  "route": "/api/air",
+  "stationId": 102,
+  "hours": [
+    0,
+    23
+  ],
+  "rules": {
+    "complete": {
+      "hour": 7,
+      "assertion_kind": "status_types",
+      "expected": {
+        "status": 200,
+        "fields": {
+          "total": "integer",
+          "data": "array"
+        }
+      }
+    },
+    "partial": {
+      "hour": 9,
+      "assertion_kind": null,
+      "expected": null
+    },
+    "empty": {
+      "hour": 10,
+      "assertion_kind": "status_values",
+      "expected": {
+        "status": 200,
+        "fields": {
+          "total": 0,
+          "data": []
+        }
+      }
+    },
+    "no_station": {
+      "hour": 8,
+      "assertion_kind": "status_values",
+      "expected": {
+        "status": 400,
+        "fields": {
+          "code": "MISSING_STATION"
+        }
+      }
+    },
+    "no_hour": {
+      "assertion_kind": "status_values",
+      "expected": {
+        "status": 400,
+        "fields": {
+          "code": "MISSING_HOUR"
+        }
+      }
+    },
+    "minimum": {
+      "assertion_kind": "status_values",
+      "expected": {
+        "status": 200,
+        "fields": {
+          "total": 1
+        }
+      }
+    },
+    "maximum": {
+      "assertion_kind": "status_values",
+      "expected": {
+        "status": 200,
+        "fields": {
+          "total": 1
+        }
+      }
+    },
+    "above_max": {
+      "assertion_kind": "status_values",
+      "expected": {
+        "status": 400,
+        "fields": {
+          "code": "INVALID_HOUR"
+        }
+      }
+    }
+  }
+}

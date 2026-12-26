@@ -1,0 +1,9 @@
+[project]
+name = "api-scout"
+version = "0.1.0.dev1"
+description = "Offline inspection of synthetic HTTP archive structures"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+api-scout = "api_scout.cli:main"

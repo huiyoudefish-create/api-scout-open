@@ -1,0 +1,139 @@
+{
+  "_apiScoutSynthetic": true,
+  "log": {
+    "version": "1.2",
+    "creator": {
+      "name": "API Scout fictional data",
+      "version": "1"
+    },
+    "entries": [
+      {
+        "startedDateTime": "2026-01-01T00:00:00.000Z",
+        "time": 1,
+        "request": {
+          "method": "GET",
+          "url": "https://api.scout.test/api/air?stationId=101&hour=08",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "headersSize": -1,
+          "bodySize": -1,
+          "queryString": [
+            {
+              "name": "stationId",
+              "value": "101"
+            },
+            {
+              "name": "hour",
+              "value": "08"
+            }
+          ]
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "headersSize": -1,
+          "bodySize": -1,
+          "content": {
+            "size": 60,
+            "mimeType": "application/json",
+            "text": "{\"data\":[{\"aqi\":23,\"pm25\":10.5,\"available\":true}],\"total\":1}"
+          },
+          "redirectURL": ""
+        },
+        "cache": {},
+        "timings": {
+          "send": 0,
+          "wait": 1,
+          "receive": 0
+        }
+      },
+      {
+        "startedDateTime": "2026-01-01T00:00:00.000Z",
+        "time": 1,
+        "request": {
+          "method": "POST",
+          "url": "https://api.scout.test/api/stations/101",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "headersSize": -1,
+          "bodySize": -1,
+          "queryString": [],
+          "postData": {
+            "mimeType": "application/json",
+            "text": "{\"metric\":\"pm25\",\"hour\":8}"
+          }
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "headersSize": -1,
+          "bodySize": -1,
+          "content": {
+            "size": 30,
+            "mimeType": "application/json",
+            "text": "{\"status\":\"ok\",\"missing\":null}"
+          },
+          "redirectURL": ""
+        },
+        "cache": {},
+        "timings": {
+          "send": 0,
+          "wait": 1,
+          "receive": 0
+        }
+      },
+      {
+        "startedDateTime": "2026-01-01T00:00:00.000Z",
+        "time": 1,
+        "request": {
+          "method": "GET",
+          "url": "https://api.scout.test/api/air?stationId=101&hour=08",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "headersSize": -1,
+          "bodySize": -1,
+          "queryString": [
+            {
+              "name": "stationId",
+              "value": "101"
+            },
+            {
+              "name": "hour",
+              "value": "08"
+            }
+          ]
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "headersSize": -1,
+          "bodySize": -1,
+          "content": {
+            "size": 60,
+            "mimeType": "application/json",
+            "text": "{\"data\":[{\"aqi\":23,\"pm25\":10.5,\"available\":true}],\"total\":1}"
+          },
+          "redirectURL": ""
+        },
+        "cache": {},
+        "timings": {
+          "send": 0,
+          "wait": 1,
+          "receive": 0
+        }
+      }
+    ]
+  }
+}
