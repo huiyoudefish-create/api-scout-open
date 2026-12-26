@@ -1,5 +1,7 @@
 # API Scout · Offline API Testing Workbench
 
+[English documentation](README.en.md) | 简体中文
+
 > 轻量级离线接口测试与质量验证工具 | Python · Tk · MIT
 
 API Scout 帮助学习者将合成 HTTP 记录整理为测试用例，明确预期结果、人工审核、执行本地受控测试，并查看可复验的报告。它不替代 Postman 或 pytest，也不是任意真实 API 的自动执行器。
@@ -25,6 +27,14 @@ For developers, software testers and learners who want an offline, inspectable w
 **3. 失败定位**：即使 HTTP 200，记录数预期 2、实际 1，依然正确判定失败；可切换为 [专业 JSON 视图](docs/screenshots/05-professional-json.png)。
 
 ![HTTP 200 但业务字段断言失败](docs/screenshots/04-report-assertion-failure.png)
+
+## 中英文切换 / English support
+
+默认按系统区域语言选择中文或英文。在主工作台点击 **中文 / English** 即时切换，保持当前导入、审核选择、报告和专业 JSON 原样。通用项目窗口打开时继承语言；先保存草稿并关闭该窗口，即可在主窗口切换。该设置在当前会话生效。
+
+![English review and confirmation](docs/screenshots/06-english-review.png)
+
+![English result and assertion explanation](docs/screenshots/07-english-failure.png)
 
 ## 核心能力
 

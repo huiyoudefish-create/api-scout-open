@@ -1,5 +1,5 @@
 """Modal draft editor, deliberately separate from the review session."""
-from . import projects as p
+from . import projects as p, i18n
 from .simulation import Run
 
 
@@ -62,7 +62,30 @@ def viewport(window, width, height):
     return body
 
 
-def summary(row):
+def summary(row, language=i18n.ZH):
+    if language == i18n.EN:
+        us = row["elapsed_us"]
+        duration = f"{us / 1000000:.3f} s" if us >= 1000000 else f"{us / 1000:.3f} ms"
+        status = {"PASS": "Pass", "FAIL": "Fail", "TIMEOUT": "Timeout", "CANCELLED": "Cancelled"}[row["state"]]
+        http = row["http"]
+        lines = [f"{status} · Local synthetic · {duration}",
+                 f"HTTP expected {http['expected']} · actual {http['actual'] or 'not obtained'}",
+                 f"Project {row['project_id']} · Case {row['case_id']}",
+                 f"{row['started_utc']} · {row['method']} {row['path']}",
+                 f"Report {row['run_id']}"]
+        types = {int: "integer", float: "decimal", bool: "boolean", str: "string",
+                 list: "array", dict: "object", type(None): "null"}
+        for check in row["checks"]:
+            op, wanted = next(iter(check["expected"].items()))
+            expect = {"exists": "exists", "equals": "equals " + p.dump(wanted),
+                      "type": "type " + str(wanted)}[op]
+            actual = "not checked" if check["present"] is None else "missing"
+            if check["present"]:
+                value = check["actual"]
+                actual = types[type(value)] + " " + p.dump(value)
+            mark = {True: "Pass", False: "Fail", None: "Skipped"}[check["passed"]]
+            lines.append(f"{mark} · {check['field']} expected {expect} · actual {actual}")
+        return "\n".join(lines)
     from .generic_reports import LABEL
     us = row["elapsed_us"]
     duration = f"{us / 1000000:.3f} 秒" if us >= 1000000 else f"{us / 1000:.3f} 毫秒"
@@ -100,18 +123,30 @@ class ResultView(Run):
             warning = original.split("\n", 1)[0] if original.startswith("保存未核实") else ""
             source = "历史报告 · 独立于上方草稿" if self.editor.reading else "本次结果"
             title = f"{source} · 只读 · {warning}"
-            text = (warning + "\n" if warning else "") + summary(row), self.raw
-        self.editor.heading.configure(text=title)
+            text = (warning + "\n" if warning else "") + summary(row, self.editor.language), self.raw
+        self.editor.heading.configure(text=self.editor.tr(title))
         self.editor.copy.configure(state="normal" if self.raw else "disabled")
         if not self.editor.reading:
             self.editor.history.set("")
         super().display(text)
 
 
+    def render(self, text):
+        # Raw JSON is evidence, never translate its keys or values.
+        if self.editor.language == i18n.EN and text != self.raw:
+            text = i18n.synthetic_preview(text, self.editor.language)
+        super().render(text)
+
+
 class Editor:
-    def __init__(self, root):
+    def tr(self, value):
+        return i18n.text(value, self.language)
+
+    def __init__(self, root, language=i18n.ZH):
         import tkinter as tk
         from tkinter import ttk, messagebox
+        self.language = language
+        messagebox = i18n.Dialogs(messagebox, language)
 
         try:
             self.docs = p.projects()
@@ -121,15 +156,15 @@ class Editor:
             return
         self.box = messagebox
         win = self.win = tk.Toplevel(root)
-        win.title("通用测试项目  ·  草稿与本机合成验证")
+        win.title(self.tr("通用测试项目  ·  草稿与本机合成验证"))
         win.transient(root)
         win = viewport(self.win, 1050, 800)
         win.columnconfigure(1, weight=1)
-        ttk.Label(win, text="① 选择 / 编辑用例 → ② 保存 → ③ 预览 → ④ 确认执行 → ⑤ 查看历史\n仅限虚构数据，明文保存在本副本。请勿填写个人信息、账号或令牌。重置保留项目及通用报告。",
+        ttk.Label(win, text=self.tr("① 选择 / 编辑用例 → ② 保存 → ③ 预览 → ④ 确认执行 → ⑤ 查看历史\n仅限虚构数据，明文保存在本副本。请勿填写个人信息、账号或令牌。重置保留项目及通用报告。"),
                   foreground="#a73528").grid(row=0, columnspan=3, sticky="w")
 
         def button(row, label, action):
-            widget = ttk.Button(win, text=label, command=action, takefocus=True)
+            widget = ttk.Button(win, text=self.tr(label), command=action, takefocus=True)
             widget.grid(row=row, column=2, sticky="ew")
             return widget
 
@@ -146,7 +181,7 @@ class Editor:
         self.fields = []
         for row, label in enumerate(("选择项目", "选择用例", "项目名称", "用例名称", "方法", "相对路径",
                                      "查询 JSON", "预期 HTTP 状态", "断言 JSON"), 1):
-            ttk.Label(win, text=label).grid(row=row, column=0, sticky="w")
+            ttk.Label(win, text=self.tr(label)).grid(row=row, column=0, sticky="w")
             if row >= 3:
                 field = tk.StringVar(win)
                 self.fields.append(field)
@@ -154,16 +189,16 @@ class Editor:
                           if row == 5 else ttk.Entry(win, textvariable=field, width=52))
                 widget.grid(row=row, column=1, sticky="ew", pady=2)
         for index, label in enumerate(("填入库存示例", "填入图书示例", "填入座位示例", "填入超时示例")):
-            button(4 + index, label, lambda i=index: self.show(self.doc, None, p.EXAMPLES[i]))
-        ttk.Label(win, text='无查询填 {}。断言示例  {"id":{"exists":true},"item.count":{"equals":0}}\n'
-                  '类型示例  {"ok":{"type":"boolean"}}  ·  仅描述预期，未验证业务。切换会放弃未保存输入。'
+            button(4 + index, label, lambda i=index: self.example(i))
+        ttk.Label(win, text=self.tr('无查询填 {}。断言示例  {"id":{"exists":true},"item.count":{"equals":0}}\n'
+                  '类型示例  {"ok":{"type":"boolean"}}  ·  仅描述预期，未验证业务。切换会放弃未保存输入。')
                   ).grid(row=10, columnspan=3, sticky="w")
         self.note = ttk.Label(win, foreground="#155b91")
         self.note.grid(row=11, columnspan=2, sticky="w")
         button(11, "保存草稿", self.save)
         button(12, "复制此用例到新项目", lambda: self.save(True))
         from tkinter.scrolledtext import ScrolledText
-        ttk.Label(win, text="单用例 JSON 合同（16 KiB）· 导出会替换下框内容，粘贴后请先预览。").grid(
+        ttk.Label(win, text=self.tr("单用例 JSON 合同（16 KiB）· 导出会替换下框内容，粘贴后请先预览。")).grid(
             row=12, columnspan=2, sticky="w")
         self.exchange = ScrolledText(win, height=4, width=48, wrap="char")
         self.exchange.grid(row=13, rowspan=2, columnspan=2, sticky="nsew")
@@ -183,7 +218,7 @@ class Editor:
         button(18, "取消 / 清空结果", self.run.cancel)
         button(20, "结果切换 文本 / JSON", self.run.toggle)
         self.history = select(19, self.open_report)
-        ttk.Label(win, text="⑤ 历史报告").grid(row=19, column=0)
+        ttk.Label(win, text=self.tr("⑤ 历史报告")).grid(row=19, column=0)
         button(19, "刷新报告列表", self.refresh_reports)
         for field in self.fields:
             field.trace_add("write", self.edited)
@@ -192,9 +227,13 @@ class Editor:
         self.win.grab_set()
         self.project.focus_set()
 
+    def example(self, index):
+        name, *values = p.EXAMPLES[index]
+        self.show(self.doc, None, (self.tr(name), *values))
+
     def edited(self, *_):
         self.run.reset()
-        self.note.configure(text="草稿已编辑 · 请保存后重新预览")
+        self.note.configure(text=self.tr("草稿已编辑 · 请保存后重新预览"))
 
     def copy_report(self):
         if self.run.raw:
@@ -249,13 +288,13 @@ class Editor:
         self.history.set("")
         self.doc, self.key = doc, key
         self.project.configure(values=[f"{d['id'][:8]} · {d['name']} · {d['id'][8:]}" for d in self.docs])
-        self.project.set("新项目")
+        self.project.set(self.tr("新项目"))
         cases = {}
         if doc:
             self.project.current(self.docs.index(doc))
             cases = doc["cases"]
         self.case.configure(values=[f"{k[:8]} · {c['name']} · {k[8:]}" for k, c in cases.items()])
-        self.case.set("新用例")
+        self.case.set(self.tr("新用例"))
         if key:
             self.case.current(list(cases).index(key))
             c = cases[key]
@@ -264,7 +303,7 @@ class Editor:
         values = values or ("", "", "", "{}", "", "{}")
         for field, value in zip(self.fields, (doc["name"] if doc else "", *values)):
             field.set(value)
-        self.note.configure(text="草稿 · 仅下方合成验证区显示执行结果")
+        self.note.configure(text=self.tr("草稿 · 仅下方合成验证区显示执行结果"))
 
     def open_project(self, event):
         doc = self.docs[self.project.current()]
@@ -285,11 +324,11 @@ class Editor:
             doc, key = p.save(None if copy else self.doc, title, None if copy else self.key, case)
             self.docs = p.projects()
             self.show(doc, key)
-            self.note.configure(text="已保存 · 可预览本机合成请求")
+            self.note.configure(text=self.tr("已保存 · 可预览本机合成请求"))
         except p.Invalid as exc:
             self.box.showerror("请核对", str(exc), parent=self.win)
         except Exception:
-            self.note.configure(text="保存未核实 · 请离线核查，勿覆盖")
+            self.note.configure(text=self.tr("保存未核实 · 请离线核查，勿覆盖"))
             self.box.showerror("保存未核实", "请核对 data/projects 文件、未完成写入及权限。请勿覆盖。",
                                parent=self.win)
 
@@ -304,7 +343,7 @@ class Editor:
         self.exchange.insert("1.0", raw)
         self.exchange.tag_add("sel", "1.0", "end-1c")
         self.exchange.focus_set()
-        self.note.configure(text="已选中合同，可按 Ctrl+C 复制 · 尚未执行")
+        self.note.configure(text=self.tr("已选中合同，可按 Ctrl+C 复制 · 尚未执行"))
 
     def preview_contract(self):
         try:
@@ -318,14 +357,14 @@ class Editor:
         from tkinter.scrolledtext import ScrolledText
 
         dialog = tk.Toplevel(self.win)
-        dialog.title("预览单用例合同 · 尚未执行")
+        dialog.title(self.tr("预览单用例合同 · 尚未执行"))
         dialog.transient(self.win)
         body = viewport(dialog, 780, 510)
-        ttk.Label(body, text="确认后创建独立的新项目，当前未保存的表单将被替换。").pack()
+        ttk.Label(body, text=self.tr("确认后创建独立的新项目，当前未保存的表单将被替换。")).pack()
         view = ScrolledText(body, width=66, height=15, wrap="char")
         view.pack(fill="both", expand=True)
-        view.insert("1.0", f"项目  {title}\n用例  {case['name']}\n{case['method']}  {case['path']}\n"
-                    f"查询  {p.dump(case['query'])}\n预期 HTTP  {case['status']}\n断言  {p.dump(case['rules'])}")
+        view.insert("1.0", f"{self.tr('项目')}  {title}\n{self.tr('用例')}  {case['name']}\n{case['method']}  {case['path']}\n"
+                    f"{self.tr('查询')}  {p.dump(case['query'])}\n{self.tr('预期 HTTP')}  {case['status']}\n{self.tr('断言')}  {p.dump(case['rules'])}")
         view.configure(state="disabled")
 
         def cancel():
@@ -338,13 +377,13 @@ class Editor:
                 doc, key = p.save(None, title, None, case)
                 self.docs = p.projects()
                 self.show(doc, key)
-                self.note.configure(text="已导入新项目 · 草稿 / 尚未执行")
+                self.note.configure(text=self.tr("已导入新项目 · 草稿 / 尚未执行"))
             except p.Invalid as exc:
                 self.box.showerror("请核对", str(exc), parent=self.win)
             except Exception:
                 self.box.showerror("导入未核实", "请离线核查 data/projects 内容及权限。", parent=self.win)
 
-        ttk.Button(body, text="取消导入", command=cancel).pack(side="left")
-        ttk.Button(body, text="确认导入新项目", command=confirm).pack(side="right")
+        ttk.Button(body, text=self.tr("取消导入"), command=cancel).pack(side="left")
+        ttk.Button(body, text=self.tr("确认导入新项目"), command=confirm).pack(side="right")
         dialog.protocol("WM_DELETE_WINDOW", cancel)
         dialog.grab_set()

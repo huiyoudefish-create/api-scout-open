@@ -8,22 +8,27 @@ if __name__ == "__main__" and not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from api_scout import display
-from api_scout import editor
+from api_scout import editor, i18n
 from api_scout import workbench as core
 
 
 class Window:
-    def __init__(self, root):
+    def __init__(self, root, language=i18n.ZH):
         from tkinter import font, ttk
         from tkinter.scrolledtext import ScrolledText
 
         self.root = root
+        self.language = language
+        self.static_labels = []
+        self.tab_labels = []
+        self.notice_value = ('', False)
+        self.state_value = ''
         self.session = core.Session()
         self.job = None
         self.closing = False
         self.events = Queue()
         self.stop = Event()
-        root.title("API Scout   /   本地工作台")
+        root.title(self.tr("API Scout   /   本地工作台"))
         body = editor.viewport(root, 1060, 730)
         root.configure(bg="#f1f5fa")
         style = ttk.Style(root)
@@ -47,24 +52,30 @@ class Window:
         top.pack(fill="x")
         self.mode = ttk.Button(top, command=lambda: self.guard(self.toggle))
         self.mode.pack(side="right", padx=18)
-        self.mode.configure(text="新手模式   ·   切换到专业模式")
-        projects = ttk.Button(top, text="通用测试项目 / 新建用例", command=lambda: self.guard(
-            lambda: editor.Editor(root)))
+        self.mode.configure(text=self.tr("新手模式   ·   切换到专业模式"))
+        projects = ttk.Button(top, text=self.tr("通用测试项目 / 新建用例"), command=lambda: self.guard(
+            lambda: editor.Editor(root, self.language)))
+        self.static_labels.append((projects, "通用测试项目 / 新建用例"))
         projects.pack(side="right")
-        ttk.Label(top, text="API Scout  ·  合成工作台", font=("TkDefaultFont", 17, "bold")
-                  ).pack(side="left", padx=18)
+        heading = ttk.Label(top, font=("TkDefaultFont", 17, "bold"))
+        self.label(heading, "API Scout  ·  合成工作台")
+        heading.pack(side="left", padx=18)
+        self.language_button = ttk.Button(body, text="中文 / English", command=self.toggle_language)
+        self.language_button.pack(anchor="e", padx=18)
         self.state = ttk.Label(body, foreground="#126459", wraplength=830)
         self.state.pack(anchor="w", padx=18)
         self.tabs = ttk.Notebook(body)
         self.panels = []
         self.buttons = []
-        manage = ttk.Button(top, text="历史与重置", command=lambda: self.guard(self.manage))
+        manage = ttk.Button(top, text=self.tr("历史与重置"), command=lambda: self.guard(self.manage))
+        self.static_labels.append((manage, "历史与重置"))
         manage.pack(side="right")
         self.buttons.extend((manage, projects))
         bars = []
         for title in ("01    导入样本", "02    接口目录", "03    人工审核", "04    执行", "05    报告"):
             page = ttk.Frame(self.tabs)
-            self.tabs.add(page, text=title)
+            self.tabs.add(page, text=self.tr(title))
+            self.tab_labels.append((page, title))
             bar = ttk.Frame(page)
             bar.pack(fill="x")
             bars.append(bar)
@@ -89,7 +100,8 @@ class Window:
             self.panels.append(panel)
 
         def button(i, label, action):
-            widget = ttk.Button(bars[i], text=label, command=lambda: self.guard(action))
+            widget = ttk.Button(bars[i], text=self.tr(label), command=lambda: self.guard(action))
+            self.static_labels.append((widget, label))
             widget.pack(side="left", padx=3)
             self.buttons.append(widget)
             return widget
@@ -122,6 +134,33 @@ class Window:
         self.guard(self.refresh)
         root.protocol("WM_DELETE_WINDOW", self.close)
 
+    def tr(self, value):
+        return i18n.text(value, self.language)
+
+    def label(self, widget, text):
+        self.static_labels.append((widget, text))
+        widget.configure(text=self.tr(text))
+
+    def show_state(self, text):
+        self.state_value = text
+        self.state.configure(text=self.tr(text))
+
+    def toggle_language(self):
+        """Repaint cached UI only; do not reload, confirm, execute or save."""
+        self.language = i18n.EN if self.language == i18n.ZH else i18n.ZH
+        self.root.title(self.tr("API Scout   /   本地工作台"))
+        for widget, label in self.static_labels:
+            widget.configure(text=self.tr(label))
+        for page, title in self.tab_labels:
+            self.tabs.tab(page, text=self.tr(title))
+        self.mode.configure(text=self.tr("专业模式   ·   切换到新手模式" if self.pro else
+                                         "新手模式   ·   切换到专业模式"))
+        self.state.configure(text=self.tr(self.state_value))
+        message, error = self.notice_value
+        self.notice.configure(text=self.tr(message), foreground="#a73528" if error else "#155b91")
+        for index in self.pages:
+            self.render(index)
+
     def guard(self, action):
         try:
             action()
@@ -134,7 +173,8 @@ class Window:
 
     def message(self, text, error=False):
         self.last_error = None
-        self.notice.configure(text=text, foreground="#a73528" if error else "#155b91")
+        self.notice_value = (text, error)
+        self.notice.configure(text=self.tr(text), foreground="#a73528" if error else "#155b91")
 
     def blocked(self, code):
         self.message("已拦截 · " + (code if self.pro else display.ERRORS.get(code, "请核对数据，切换专业模式查看原因")), True)
@@ -143,7 +183,7 @@ class Window:
     def toggle(self):
         # Render only cached projections. No callbacks into the controller.
         self.pro = not self.pro
-        self.mode.configure(text="专业模式   ·   切换到新手模式" if self.pro else "新手模式   ·   切换到专业模式")
+        self.mode.configure(text=self.tr("专业模式   ·   切换到新手模式" if self.pro else "新手模式   ·   切换到专业模式"))
         for index in self.pages:
             self.render(index)
         if self.last_error:
@@ -159,7 +199,7 @@ class Window:
 
     def render(self, index):
         title, columns, rows, details, raw = self.pages[index]
-        self.headers[index].configure(text=title)
+        self.headers[index].configure(text=self.tr(title))
         panel = self.panels[index]
         frame = self.frames[index]
         table = self.tables[index]
@@ -171,8 +211,8 @@ class Window:
             keys = tuple(f"c{i}" for i in range(len(columns)))
             table.configure(columns=keys, height=min(self.visible_rows, len(rows)))
             for i, (key, name) in enumerate(zip(keys, columns)):
-                table.heading(key, text=name)
-                width = max(105, min(480, max(len(str(row[i])) for row in rows) * 16 + 24))
+                table.heading(key, text=self.tr(name))
+                width = max(105, min(480, max(len(str(self.tr(row[i]))) for row in rows) * (9 if self.language == i18n.EN else 16) + 24))
                 table.column(key, width=width, minwidth=width)
             for row in rows:
                 tag = ""
@@ -180,13 +220,13 @@ class Window:
                     tag = "warn"
                 elif any(x in row for x in ("通过", "已确认", "可用")):
                     tag = "good"
-                item = table.insert("", "end", values=row, tags=(tag,) if tag else ())
+                item = table.insert("", "end", values=tuple(self.tr(cell) for cell in row), tags=(tag,) if tag else ())
                 if index == 2 and row[0] == self.selector.get():
                     table.selection_set(item)
                     table.see(item)
         panel.configure(state="normal")
         panel.delete("1.0", "end")
-        panel.insert("end", display.pretty(raw) if self.pro and raw is not None else details)
+        panel.insert("end", display.pretty(raw) if self.pro and raw is not None else self.tr(details))
         panel.configure(state="disabled")
 
     def pick(self, event):
@@ -200,7 +240,7 @@ class Window:
         self.advice = False
         self.selector.configure(values=())
         self.selector.set("")
-        self.state.configure(text="仅本机   /   合成数据   /   未创建审核单")
+        self.show_state("仅本机   /   合成数据   /   未创建审核单")
         for i, text in enumerate(("选择内置样本开始。重新导入将切换当前批次，历史报告保留。\n\n"
                                   "空气站样本可完成全流程。缺失样本用于查看拒绝原因。",
                                   "请先导入样本。", "请从目录创建审核单。", "暂无已确认用例。")):
@@ -231,7 +271,7 @@ class Window:
         ids = [c["case_id"] for c in view["cases"]]
         approved = view["contract_status"] == "approved"
         ready = [c["case_id"] for c in view["cases"] if c["review_status"] == "reviewed"]
-        self.state.configure(text=f"本机模拟   /   {view['sheet_id']}   /   修订 {view['revision']}   /   "
+        self.show_state(f"本机模拟   /   {view['sheet_id']}   /   修订 {view['revision']}   /   "
                              + ("合同已批准" if approved else "合同待审核") + f"   /   已确认 {len(ready)} 条")
         self.selector.configure(values=ids)
         self.selector.set("")
@@ -352,6 +392,7 @@ class Window:
 
     def manage(self):
         from tkinter import messagebox
+        messagebox = i18n.Dialogs(messagebox, self.language)
         if self.job or self.closing or core.runner.workers_alive():
             self.message("请等待执行及后台进程退出。", True)
             return
@@ -399,13 +440,13 @@ class Window:
         from tkinter import ttk
         from tkinter.scrolledtext import ScrolledText
         dialog = tk.Toplevel(self.root)
-        dialog.title("确认重置工作台")
+        dialog.title(self.tr("确认重置工作台"))
         dialog.transient(self.root)
         body = editor.viewport(dialog, 720, 440)
-        ttk.Label(body, text="以下记录将移入本副本 data/archive。恢复需离线核对清单。").pack()
+        ttk.Label(body, text=self.tr("以下记录将移入本副本 data/archive。恢复需离线核对清单。")).pack()
         listing = ScrolledText(body, width=56, height=12, wrap="char")
         listing.pack(fill="both", expand=True)
-        listing.insert("end", "\n".join(records) or "暂无历史，仅重置当前会话。")
+        listing.insert("end", "\n".join(records) or self.tr("暂无历史，仅重置当前会话。"))
         listing.configure(state="disabled")
         accepted = False
 
@@ -414,9 +455,9 @@ class Window:
             accepted = True
             dialog.destroy()
 
-        cancel = ttk.Button(body, text="取消", command=dialog.destroy)
+        cancel = ttk.Button(body, text=self.tr("取消"), command=dialog.destroy)
         cancel.pack(side="right")
-        ttk.Button(body, text="确认归档并重置", command=accept).pack(side="right")
+        ttk.Button(body, text=self.tr("确认归档并重置"), command=accept).pack(side="right")
         dialog.bind("<Escape>", lambda _: dialog.destroy())
         dialog.wait_visibility()
         dialog.grab_set()
@@ -441,14 +482,15 @@ class Window:
 
 
 def main():
+    language = i18n.initial_language()
     try:
         import tkinter as tk
     except ImportError:
-        sys.exit("缺少 Tkinter，请使用包含 Tk 的 Python。")
+        sys.exit(i18n.text("缺少 Tkinter，请使用包含 Tk 的 Python。", language))
     try:
         root = tk.Tk()
     except tk.TclError:
-        sys.exit("图形界面不可用，请在本机桌面运行。")
+        sys.exit(i18n.text("图形界面不可用，请在本机桌面运行。", language))
     if core.portable.frozen():
         try:
             core.portable.worker()
@@ -458,16 +500,16 @@ def main():
         except (OSError, core.Rejected):
             from tkinter import messagebox
             root.withdraw()
-            messagebox.showerror("API Scout", "便携目录不可用或文件已改变，请检查完整副本。")
+            i18n.Dialogs(messagebox, language).showerror("API Scout", "便携目录不可用或文件已改变，请检查完整副本。")
             root.destroy()
             raise SystemExit(1) from None
     try:
         with core.archive.exclusive():
-            Window(root)
+            Window(root, language)
             root.mainloop()
     except (OSError, core.Rejected):
         from tkinter import messagebox
-        messagebox.showerror("API Scout", "副本被占用或目录异常。请关闭其他实例，检查 data/.workbench 和归档清单。")
+        i18n.Dialogs(messagebox, language).showerror("API Scout", "副本被占用或目录异常。请关闭其他实例，检查 data/.workbench 和归档清单。")
         raise SystemExit(1) from None
 
 
