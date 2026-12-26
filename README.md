@@ -4,6 +4,28 @@
 
 API Scout 帮助学习者将合成 HTTP 记录整理为测试用例，明确预期结果、人工审核、执行本地受控测试，并查看可复验的报告。它不替代 Postman 或 pytest，也不是任意真实 API 的自动执行器。
 
+## Who is it for? / 面向人群
+
+For developers, software testers and learners who want an offline, inspectable workflow from synthetic HTTP records to reviewed test cases and evidence reports. No real credentials or external service required.
+
+面向软件测试、后端/全栈开发人员与接口测试初学者。把测试输入、人工确认、实际结果和失败原因放在同一工作台，并提供中文新手视图和 JSON 专业视图；当前仅执行固定合成场景。
+
+## Demo / 真实运行截图
+
+以下截图由公开源码版在独立 Windows 环境中实际执行内置虚构样本生成，不含真实业务数据。
+
+**1. 接口目录与人工审核**： [查看接口目录](docs/screenshots/01-interface-catalog.png)，先明确请求及预期，再逐条确认执行。
+
+![人工审核：预览测试输入和期望值](docs/screenshots/02-review-before-run.png)
+
+**2. 成功报告**：内置合成空气站场景 8 条确认用例全部通过。
+
+![八条用例执行通过](docs/screenshots/03-report-eight-pass.png)
+
+**3. 失败定位**：即使 HTTP 200，记录数预期 2、实际 1，依然正确判定失败；可切换为 [专业 JSON 视图](docs/screenshots/05-professional-json.png)。
+
+![HTTP 200 但业务字段断言失败](docs/screenshots/04-report-assertion-failure.png)
+
 ## 核心能力
 
 - 导入合成请求记录，整理接口、测试合同和草稿；人工审批与确认后执行。
