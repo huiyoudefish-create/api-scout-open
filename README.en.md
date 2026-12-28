@@ -1,31 +1,42 @@
-# API Scout · Offline API Testing Workbench
+# API Scout · From expectations to verdicts
 
-A lightweight, offline-first Python/Tk tool for developers, QA engineers and learners. Turn synthetic HTTP observations into reviewed test cases, run controlled local checks, and inspect evidence reports.
+[中文](README.md) · Source edition
 
-## Languages
+How can the same HTTP 200 response pass one test and fail another? This Python/Tk workbench separates the rule, the assertion, human review, permission to send and the observed result. You can point to the exact check that failed.
 
-The desktop starts in Chinese on a Chinese system locale and English otherwise. Click **中文 / English** in the main workbench to switch without re-importing samples, resetting approvals, executing cases, or changing report JSON. The test-project editor opens in the selected language; close it (save any draft first) and switch at the main workbench to change its language. The language choice applies to the current session. User-entered names, query values and actual report JSON remain unchanged.
+## Try two exercises
 
-## Quick start
-
-Use a complete source copy in a separate writable folder. Python 3.11+ with Tk is required for the GUI. No third-party runtime packages are needed. Windows has been tested with Python 3.14.4; other versions or clean installations are not comprehensively verified.
+Use the root of a separate writable source copy. Preserve the directory layout and original bytes. Use Python 3.11+ with Tk for the desktop. No third-party Python runtime packages are required. These commands inspect a synthetic sample, run three standard-library checks and open the desktop. The second command includes eight automated fixed AIR cases using local loopback. Run it only where permitted.
 
     python -IB scout.py import tests/fixtures/air.json
     python -IB check_source.py -v
     python -IB desktop.py
 
-The first command accepts three synthetic observations. The second runs three built-in standard-library checks, including eight local AIR cases. The third opens the desktop.
+1. From the empty workbench, open **Expectation guide** and choose A2. GET /demo/items reads a synthetic list.
+2. Read S1-v1. Rule 1 specifies HTTP 200. Rule 2 requires an array in data. Choose DOCUMENTED twice. Unresolved or conflicting sources allow reading but block review and sending.
+3. Choose 200 and array. Review both checks yourself. Review sends nothing.
+4. Prepare separately and confirm once within 30 seconds. The app uses its own temporary port on 127.0.0.1. Editing, expiry and retesting require fresh review and permission.
+5. Compare the two result lines. A2 should PASS only the selected status and type checks. Switch to A1. Keep HTTP documented but choose HUMAN_CONFIRMED for data and deliberately expect object. Review, prepare and confirm again. The actual array produces a teaching FAIL. This establishes neither a backend defect nor the correctness of counts or stock. Cancellation and blocking give no business verdict.
 
-1. Import the air sample. In the API Catalog choose **Create V1 review**.
-2. Read and approve the contract, preview each case and select **Confirm case**.
-3. In Run, execute confirmed cases and save a report. Reports shows the expected and actual values. In JSON mode the original structured report is unchanged.
-4. To practice a failure, select the wrong-value V2, approve and confirm AIR-01 again. HTTP 200 with an incorrect record count is a failure.
-5. For a different synthetic business example, open **Test projects / New case**. Select the stock example, enter a fictional project name, save, preview and confirm. The fixed response has HTTP 200, stock 7, and available=true. Change the expected status to 404, save, preview and confirm again, then compare the failed report. History is read-only; viewing or copying it does not rerun requests.
+Expand the window report for details. Explicitly clear it after 20 records. Closing this window discards its records. Switch languages or use professional mode in the main window for supported evidence and JSON views.
 
-## Scope and safety
+## Explore existing workflows
 
-Only authorized local synthetic testing is supported in the public source edition. Do not import or upload real HAR files, credentials or business data, or target unauthorized services. Mock suggestions are not real model calls. Arbitrary real API execution, broad external-tool compatibility, clean-machine verification and public binary distribution are not supported claims. Runtime reports and drafts remain in the local working copy; back them up before changing versions. The public source contains the minimal checks rather than the complete private regression corpus.
+- Open the air example, create a V1 review, approve the contract, preview and confirm each case, then run and inspect reports. Try V2 for a value mismatch. In Test projects, select the stock example, save, preview and confirm. Change the expectation and review again. The separate one-shot and fixed project windows retain their own permission steps.
+- Preview, draft and review supported subsets of authorized local synthetic OpenAPI or Postman JSON. The scout.py verbs openapi, postman, draft-openapi and draft-postman take an absolute local JSON path. Imported endpoints are never contacted.
+- Try offline comparison and a local draft below. Replace air with arrays or missing to compare another sample. Substitute the returned sheet_id for SHEET. Inspect show first. Approve V1 and confirm the case only if you agree with the expectations. Export returns data without sending requests.
 
-See [SOURCE.md](SOURCE.md) for verification, contribution and security-reporting guidance. Include the operating system, software version, minimal synthetic reproduction, expected/actual result and test evidence. Do not send original captures, credentials or private logs. Report security concerns privately to a verified maintainer.
+    python -IB scout.py compare tests/fixtures/openapi_match.json air
+    python -IB scout.py draft --contract tests/fixtures/air_contract_v1.json tests/fixtures/air.json
+    python -IB scout.py show SHEET
+    python -IB scout.py approve SHEET 1
+    python -IB scout.py confirm SHEET AIR-01 1
+    python -IB scout.py export SHEET 1 AIR-01
 
-API Scout is distributed under [MIT](LICENSE); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the preserved notice of Reverse API Engineer. Maintained by huiyoudefish-create, with AI-assisted development and review using GPT, Codex and DSH.
+## Evidence and limits
+
+Use synthetic data only. Projects, drafts and historical reports can persist locally. Keep real captures, accounts, secrets and business data out. This exercise tool cannot run arbitrary URLs or call live models. It does not replace Apifox or Postman.
+
+One reported Windows 11 AMD64 26300.9457 source trial used Python 3.14.4, Tk 8.6.15, 1024×768 and Tk scaling 1.33300533. It covered automated A2, A1 and retest steps plus a manual A2 run. The user reported improvements in report folding, source labels and missing-choice prompts. Other DPI settings for this reduced tree, unaided learner outcomes, independent OS resource events and the complete desktop matrix remain unverified. No executable is supplied.
+
+A personal project led by huiyoudefish-create with AI-assisted development and review. The public source is provided under the [MIT License](LICENSE); third-party materials retain their respective terms and [notices](THIRD_PARTY_NOTICES.md).

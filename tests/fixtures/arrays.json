@@ -1,0 +1,40 @@
+{
+  "_apiScoutSynthetic": true,
+  "log": {
+    "version": "1.2",
+    "creator": {
+      "name": "API Scout fictional data",
+      "version": "1"
+    },
+    "entries": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.scout.test/api/air",
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "content": {
+            "mimeType": "application/json",
+            "text": "[]"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "https://api.scout.test/api/air",
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "content": {
+            "mimeType": "application/json",
+            "text": "[{\"aqi\":15},{\"aqi\":\"unknown\"}]"
+          }
+        }
+      }
+    ]
+  }
+}

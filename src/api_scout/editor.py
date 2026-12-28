@@ -3,17 +3,105 @@ from . import projects as p, i18n
 from .simulation import Run
 
 
-def bounds(area, size):
+def awareness(user):
+    import ctypes
+    try:
+        context = user.GetThreadDpiAwarenessContext
+        context.restype = ctypes.c_void_p
+        value = user.GetAwarenessFromDpiAwarenessContext(ctypes.c_void_p(context()))
+        return {0: "unaware", 1: "system", 2: "per-monitor"}.get(value, "unknown")
+    except (AttributeError, OSError):
+        return "unknown"
+
+
+def prepare_dpi(user, shcore):
+    """Before Tk only. Access denied means a host/manifest already decided."""
+    import ctypes
+    mode = awareness(user)
+    if mode in ("system", "per-monitor"):
+        return mode
+    try:
+        if user.IsProcessDPIAware():
+            return mode if mode != "unknown" else "aware"
+    except (AttributeError, OSError):
+        pass
+    try:
+        if user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-2)) or ctypes.get_last_error() == 5:
+            return awareness(user)
+    except (AttributeError, OSError):
+        pass
+    try:
+        if shcore.SetProcessDpiAwareness(1) in (0, -2147024891):
+            return awareness(user)
+    except (AttributeError, OSError):
+        pass
+    try:
+        user.SetProcessDPIAware()
+    except (AttributeError, OSError):
+        pass
+    return awareness(user)
+
+
+def start_dpi():
+    import sys
+    if sys.platform == "win32":
+        import ctypes
+        try:
+            shcore = ctypes.windll.shcore
+        except OSError:
+            shcore = None
+        prepare_dpi(ctypes.WinDLL("user32", use_last_error=True), shcore)
+
+
+def effective_dpi(window, user):
+    import ctypes
+    try:
+        dpi = user.GetDpiForWindow(ctypes.c_void_p(window.winfo_id()))
+        if dpi > 0:
+            return dpi
+    except (AttributeError, OSError):
+        pass
+    return round(window.winfo_fpixels("1i"))
+
+
+def scale_of(window):
+    # Tk already scales point fonts. Convert only pixel dimensions.
+    try:
+        dpi = window.winfo_toplevel().winfo_fpixels("1i")
+    except AttributeError:
+        return 1.0
+    return round(dpi) / 96 if isinstance(dpi, (float, int)) and dpi >= 1 else 1.0
+
+
+def workbench_layout(width, rail, scale):
+    available = max(round(320 * scale), width - rail - round(88 * scale))
+    return available, available < round(780 * scale)
+
+
+def bounds(area, size, scale=1):
     left, top, right, bottom = area
-    w = min(size[0], max(1, right - left - 40))
-    h = min(size[1], max(1, bottom - top - 100))
+    w = min(round(size[0] * scale), max(1, right - left - round(40 * scale)))
+    h = min(round(size[1] * scale), max(1, bottom - top - round(100 * scale)))
     return w, h, left + (right - left - w) // 2, top + (bottom - top - h) // 2
+
+
+def apply_dpi(root, user):
+    root.dpi_mode = awareness(user)
+    root.effective_dpi = effective_dpi(root, user)
+    if abs(root.winfo_fpixels("1i") - root.effective_dpi) > 1:
+        root.tk.call("tk", "scaling", root.effective_dpi / 72)
+
+
+def dialog_body(window, width, height):
+    # Embedded/non-Tk clients supply their own container.
+    return viewport(window, width, height) if isinstance(getattr(window, "_w", None), str) else window
 
 
 def viewport(window, width, height):
     import sys
     import tkinter as tk
     from tkinter import ttk
+    scale = scale_of(window)
     area = (0, 0, window.winfo_screenwidth(), window.winfo_screenheight())
     if sys.platform == "win32":
         import ctypes
@@ -21,7 +109,7 @@ def viewport(window, width, height):
         rect = RECT()
         if ctypes.windll.user32.SystemParametersInfoW(48, 0, ctypes.byref(rect), 0):
             area = rect.left, rect.top, rect.right, rect.bottom
-    w, h, x, y = bounds(area, (width, height))
+    w, h, x, y = bounds(area, (width, height), scale)
     window.minsize(min(640, w), min(400, h))
     window.geometry(f"{w}x{h}+{x}+{y}")
     canvas = tk.Canvas(window, highlightthickness=0)
@@ -35,6 +123,10 @@ def viewport(window, width, height):
     item = canvas.create_window(0, 0, window=body, anchor="nw")
 
     def fit(event):
+        if event is not None and event.widget == canvas:
+            adapt = getattr(body, "adapt_width", None)
+            if adapt:
+                adapt(canvas.winfo_width())
         a = max(body.winfo_reqwidth(), canvas.winfo_width())
         b = max(body.winfo_reqheight(), canvas.winfo_height())
         canvas.itemconfigure(item, width=a, height=b)
@@ -55,6 +147,32 @@ def viewport(window, width, height):
                 if extent > 0 and span > 0:
                     getattr(canvas, axis + "view_moveto")(max(0, min(target, extent - span)) / extent)
 
+    # A fixed canvas item can mask a new requested size when tabs change.
+    # Coalesce child layout events, including newly mapped dialog controls.
+    pending = False
+
+    def refresh():
+        nonlocal pending
+        pending = False
+        fit(None)
+
+    def schedule(event):
+        nonlocal pending
+        if not pending and event.widget.winfo_toplevel() == window:
+            pending = True
+            canvas.after_idle(refresh)
+
+    for sequence in ("<Map>", "<Configure>"):
+        window.bind(sequence, schedule, add="+")
+
+    def wheel(event):
+        if event.widget.winfo_toplevel() != window or event.widget.winfo_class() in (
+                "Text", "Treeview", "TCombobox", "TScrollbar"):
+            return
+        scroll = canvas.xview_scroll if event.state & 1 else canvas.yview_scroll
+        scroll(-1 if event.delta > 0 else 1, "units")
+
+    window.bind("<MouseWheel>", wheel, add="+")
     body.bind("<Configure>", fit)
     canvas.after_idle(fit, None)
     canvas.bind("<Configure>", fit)
@@ -160,6 +278,13 @@ class Editor:
         win.transient(root)
         win = viewport(self.win, 1050, 800)
         win.columnconfigure(1, weight=1)
+
+        def adapt(width):
+            for label in win.grid_slaves():
+                if label.winfo_class() == "TLabel" and int(label.grid_info()["columnspan"]) > 1:
+                    reserve = 0 if int(label.grid_info()["columnspan"]) == 3 else 240
+                    label.configure(wraplength=max(240, width - round((reserve + 40) * scale_of(win))))
+        win.adapt_width = adapt
         ttk.Label(win, text=self.tr("① 选择 / 编辑用例 → ② 保存 → ③ 预览 → ④ 确认执行 → ⑤ 查看历史\n仅限虚构数据，明文保存在本副本。请勿填写个人信息、账号或令牌。重置保留项目及通用报告。"),
                   foreground="#a73528").grid(row=0, columnspan=3, sticky="w")
 
@@ -283,6 +408,8 @@ class Editor:
             self.run.display("报告已变化或不可读，请核查后刷新。")
 
     def show(self, doc, key, values=None):
+        if doc is None or doc.get("id") != (getattr(self, "doc", None) or {}).get("id"):
+            self.exchange.delete("1.0", "end")
         self.records = []
         self.history.configure(values=())
         self.history.set("")

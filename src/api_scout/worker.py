@@ -67,6 +67,10 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--fixed-project"]:
+        from api_scout.isolated import serve
+        serve()
+        raise SystemExit(0)
     if len(sys.argv) != 1:
         raise SystemExit(2)
     print(json.dumps(main(), ensure_ascii=True))

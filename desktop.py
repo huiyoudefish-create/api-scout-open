@@ -29,17 +29,41 @@ class Window:
         self.events = Queue()
         self.stop = Event()
         root.title(self.tr("API Scout   /   本地工作台"))
-        body = editor.viewport(root, 1060, 730)
-        root.configure(bg="#f1f5fa")
+        shell = editor.viewport(root, 1160, 760)
+        scale = editor.scale_of(root)
+        def px(value):
+            return round(value * scale)
+
+        self.px = px
+        rail = ttk.Frame(shell, padding=px(8))
+        rail.pack(side="left", fill="y")
+        body = ttk.Frame(shell, padding=px(8))
+        body.pack(fill="both", expand=True)
+        self.projects = [None]  # Slot zero owns the bundled sample session.
+        self.active = 0
+        self.saved = self.review_fields = None
+        self.buttons = []
+
+        def side(label, action, primary=False):
+            w = ttk.Button(rail, text=self.tr(label), command=lambda: self.guard(action),
+                           style="Primary.TButton" if primary else "TButton")
+            self.static_labels.append((w, label))
+            w.pack(fill="x", pady=2)
+            self.buttons.append(w)
+            return w
+
+        root.configure(bg="#f7f8fa")
         style = ttk.Style(root)
         style.theme_use("clam")
-        style.configure(".", background="#f1f5fa", foreground="#18344b", padding=5)
+        style.configure(".", background="#f7f8fa", foreground="#18344b", padding=px(4))
         table_font = font.Font(root=root, font=style.lookup("Treeview", "font") or "TkDefaultFont")
-        row_height = max(30, table_font.metrics("linespace") + 8)
+        row_height = max(px(30), table_font.metrics("linespace") + px(8))
         style.configure("Treeview", rowheight=row_height, padding=0)
-        # Keep the former 7 x 20 px body budget so details fit at 900 x 580.
-        self.visible_rows = max(1, 140 // row_height)
-        style.configure("TButton", background="#dbeafe", padding=8)
+        # Reserve 140 logical pixels for rows, leaving room for details.
+        self.visible_rows = max(1, px(140) // row_height)
+        style.configure("TButton", background="white", padding=(px(9), px(5)), borderwidth=0)
+        style.configure("Primary.TButton", background="#116452", foreground="white")
+        style.map("Primary.TButton", background=[("active", "#084e40")])
         style.map("TNotebook.Tab", background=[("selected", "#ffffff")],
                   foreground=[("selected", "#075bb5")])
         self.pro = False
@@ -53,24 +77,84 @@ class Window:
         self.mode = ttk.Button(top, command=lambda: self.guard(self.toggle))
         self.mode.pack(side="right", padx=18)
         self.mode.configure(text=self.tr("新手模式   ·   切换到专业模式"))
-        projects = ttk.Button(top, text=self.tr("通用测试项目 / 新建用例"), command=lambda: self.guard(
-            lambda: editor.Editor(root, self.language)))
-        self.static_labels.append((projects, "通用测试项目 / 新建用例"))
-        projects.pack(side="right")
-        heading = ttk.Label(top, font=("TkDefaultFont", 17, "bold"))
+        self.new = side(("新建练习项目", "New practice project"), self.create, True)
+        self.picker = ttk.Combobox(rail, width=22, state="readonly", exportselection=False)
+        self.picker.pack(fill="x", pady=6)
+        self.picker.bind("<<ComboboxSelected>>", lambda _: self.guard(
+            lambda: self.switch(self.picker.current())))
+        self.clear = side(("清空当前会话", "Clear current session"), self.clear_current)
+        side("通用测试项目 / 新建用例", lambda: editor.Editor(root, self.language))
+        ttk.Label(rail).pack(pady=2)
+        side(("示例与历史", "Examples & history"), lambda: self.switch(0))
+        side(("审核练习草稿", "Review practice draft"), self.resume)
+        ttk.Label(rail).pack(pady=2)
+        def guide():
+            from api_scout.expectation_dialog import Guide
+            if not self.job:
+                Guide(root, self.language == i18n.EN, self.pro)
+
+        side(("五步预期练习", "Expectation guide"), guide)
+        self.title_font = font.Font(root=root, font="TkDefaultFont")
+        self.title_font.configure(size=15, weight="bold")
+        heading = ttk.Label(top, font=self.title_font)
         self.label(heading, "API Scout  ·  合成工作台")
         heading.pack(side="left", padx=18)
-        self.language_button = ttk.Button(body, text="中文 / English", command=self.toggle_language)
-        self.language_button.pack(anchor="e", padx=18)
+        self.home = ttk.Frame(body)
+        self.review = ttk.Frame(body)
+        self.intro = ttk.Label(self.home, wraplength=640, padding=16)
+        self.intro.pack(anchor="w")
+        self.label(self.intro, ("仅选择本机虚构 JSON。导入后核对建议，填写预期，再人工审核。每份文件独立练习，仅在内存保留，无法执行。",
+                                "Choose synthetic local JSON only. Check suggestions, set expectations and review. Each file has a separate in-memory project. No execution."))
+        self.imports = []
+        for pm, name in enumerate(("OpenAPI 3.0 / 3.1 JSON", "Postman v2.1 JSON")):
+            w = ttk.Button(self.home, style="Primary.TButton",
+                           command=lambda p=pm: self.guard(lambda: self.choose(p)))
+            self.label(w, ("导入 " + name, "Import " + name))
+            w.pack(anchor="w", padx=16, pady=4)
+            self.buttons.append(w)
+            self.imports.append(w)
+        actions = ttk.Frame(rail)
+        actions.pack(fill="x")
+        from api_scout import inventory
+        preview = ttk.Button(actions, command=lambda: inventory.dialog(root, self.language == i18n.EN))
+        self.label(preview, "OpenAPI 只读预览")
+        preview.pack(fill="x", pady=1)
+        from api_scout import postman
+        collection = ttk.Button(actions, command=lambda: postman.dialog(root, self.language == i18n.EN))
+        self.label(collection, "Postman 只读预览")
+        collection.pack(fill="x", pady=1)
+        draft_actions = ttk.Frame(rail)
+        draft_actions.pack(fill="x")
+        from api_scout import drafts
+        for pm, label in enumerate(("OpenAPI 草稿", "Postman 草稿")):
+            button = ttk.Button(draft_actions, command=lambda p=pm: drafts.dialog(root, self.language == i18n.EN, p))
+            self.label(button, label)
+            button.pack(fill="x", pady=1)
+        from api_scout import draft_review
+        for pm, label in enumerate(("OpenAPI 人工审核", "Postman 人工审核")):
+            button = ttk.Button(draft_actions, command=lambda p=pm: draft_review.dialog(root, self.language == i18n.EN, p))
+            self.label(button, label)
+            button.pack(fill="x", pady=1)
+        from api_scout import local_demo
+        demo = ttk.Button(draft_actions, command=lambda: local_demo.dialog(root, self.language == i18n.EN, self.pro)
+                          if not self.job else None)
+        self.label(demo, "单次模拟")
+        demo.pack(fill="x", pady=1)
+        from api_scout import isolated
+        project = ttk.Button(actions, command=lambda: isolated.dialog(root, self.language == i18n.EN, self.pro)
+                             if not self.job else None)
+        self.label(project, "隔离项目")
+        project.pack(fill="x", pady=1)
+        self.language_button = ttk.Button(top, text="中文 / English", command=self.toggle_language)
+        self.language_button.pack(side="right")
         self.state = ttk.Label(body, foreground="#126459", wraplength=830)
         self.state.pack(anchor="w", padx=18)
         self.tabs = ttk.Notebook(body)
         self.panels = []
-        self.buttons = []
-        manage = ttk.Button(top, text=self.tr("历史与重置"), command=lambda: self.guard(self.manage))
+        self.manage_button = manage = ttk.Button(rail, text=self.tr("历史与重置"), command=lambda: self.guard(self.manage))
         self.static_labels.append((manage, "历史与重置"))
-        manage.pack(side="right")
-        self.buttons.extend((manage, projects))
+        manage.pack(fill="x", pady=4)
+        self.buttons.append(manage)
         bars = []
         for title in ("01    导入样本", "02    接口目录", "03    人工审核", "04    执行", "05    报告"):
             page = ttk.Frame(self.tabs)
@@ -83,6 +167,7 @@ class Window:
             header.pack(fill="x", padx=8)
             self.headers.append(header)
             frame = ttk.Frame(page)
+            frame.pack_propagate(False)
             self.frames.append(frame)
             table = ttk.Treeview(frame, show="headings", height=self.visible_rows, selectmode="browse")
             vertical = ttk.Scrollbar(frame, command=table.yview)
@@ -94,7 +179,7 @@ class Window:
             table.tag_configure("good", foreground="#11614f", background="#e7f6f0")
             table.tag_configure("warn", foreground="#973518", background="#fff1e8")
             self.tables.append(table)
-            panel = ScrolledText(page, height=10, relief="flat", padx=18, pady=14, wrap="word",
+            panel = ScrolledText(page, width=32, height=7, relief="flat", padx=18, pady=14, wrap="word",
                                  bg="white", fg="#16364c", spacing2=4, spacing3=3)
             panel.pack(fill="both", expand=True)
             self.panels.append(panel)
@@ -106,7 +191,7 @@ class Window:
             self.buttons.append(widget)
             return widget
 
-        button(0, "导入空气站样本", lambda: self.load("air"))
+        self.air = button(0, "导入空气站样本", lambda: self.load("air"))
         button(0, "导入缺失样本", lambda: self.load("missing"))
         button(1, "创建 V1 审核单", self.draft)
         self.tables[2].bind("<ButtonRelease-1>", self.pick)
@@ -128,14 +213,141 @@ class Window:
         self.records.bind("<<ComboboxSelected>>", lambda _: self.guard(self.open_report))
         self.notice = ttk.Label(body, wraplength=830)
         self.notice.pack(side="bottom", fill="x", padx=18, pady=8)
-        self.tabs.pack(fill="both", expand=True, padx=16)
+        self.row_height = row_height
+        self.table_font = table_font
+
+        def adapt(width):
+            available, compact = editor.workbench_layout(width, rail.winfo_reqwidth(), scale)
+            for label in [self.state, self.notice, self.intro, *self.headers]:
+                label.configure(wraplength=available)
+            if compact:
+                heading.pack_configure(side="top", before=self.mode, anchor="w")
+            else:
+                heading.pack_configure(side="left", after=self.language_button)
+            for bar in bars:
+                widgets = bar.winfo_children()
+                columns = 3 if compact else len(widgets)
+                for widget in bar.pack_slaves():
+                    widget.pack_forget()
+                for index, widget in enumerate(widgets):
+                    widget.grid(row=index // columns, column=index % columns, padx=px(2), pady=px(1))
+        shell.adapt_width = adapt
+        rail.bind("<Configure>", lambda event: adapt(shell.master.winfo_width()))
         self.reset()
-        self.show(4, "刷新历史可读取本机已保存的报告。")
-        self.guard(self.refresh)
+        self.present()
         root.protocol("WM_DELETE_WINDOW", self.close)
 
     def tr(self, value):
+        if isinstance(value, tuple):
+            return value[self.language == i18n.EN]
         return i18n.text(value, self.language)
+
+    def present(self):
+        names = [self.tr(("工作台 · 示例", "Workbench · Examples"))]
+        for i, entry in enumerate(self.projects[1:], 1):
+            kind = ("Postman" if entry[0] else "OpenAPI") if entry else self.tr(("空白", "Empty"))
+            names.append(f"{i:02}   ·   {kind}")
+        self.picker.configure(values=names)
+        self.picker.current(self.active)
+        if self.review_fields:
+            for child in self.review.winfo_children():
+                child.destroy()
+        self.review_fields = None
+        for frame in (self.home, self.review, self.tabs):
+            frame.pack_forget()
+        self.manage_button.state(["disabled" if self.active or self.job else "!disabled"])
+        entry = self.projects[self.active]
+        if entry:
+            from api_scout import draft_review
+            self.review.pack(fill="both", expand=True)
+            self.review_fields = draft_review.dialog(self.root, self.language == i18n.EN,
+                entry[0], project=entry[1], panel=self.review, pro=self.pro)
+        else:
+            if not self.session.directory:
+                self.home.pack(fill="x")
+            if not self.active:
+                self.tabs.pack(fill="both", expand=True, padx=12)
+        if self.active:
+            self.state.configure(text=names[self.active] + self.tr(("   /   仅练习", "   /   Practice only")))
+
+    def resume(self):
+        if not self.active:
+            if len(self.projects) > 1:
+                self.switch(len(self.projects) - 1)
+            else:
+                self.create()
+
+    def create(self):
+        if not self.job:
+            self.projects.append(None)
+            self.switch(len(self.projects)-1)
+
+    def current(self, owner):
+        from tkinter import TclError
+        try:
+            return owner is self.generation and not self.job and self.root.winfo_exists()
+        except TclError:
+            return False
+
+    def choose(self, pm):
+        from tkinter import filedialog
+        from api_scout import draft_review
+        if self.job:
+            return
+        owner = self.generation
+        path = filedialog.askopenfilename(parent=self.root, filetypes=[("JSON", "*.json")],
+            title=self.tr(("仅本机合成 JSON", "Local synthetic JSON only")))
+        if not path or not self.current(owner):
+            return
+        try:
+            entry = pm, draft_review.practice(path, pm)
+        except (ValueError, OSError, OverflowError, core.Rejected):
+            self.message(("输入无效、格式不符或超限。", "Invalid input, wrong format or limit exceeded."), True)
+            return
+        if not self.active or self.projects[self.active]:
+            self.create()
+        self.projects[self.active] = entry
+        self.message("")
+        self.present()
+
+    def switch(self, index):
+        if self.job or not 0 <= index < len(self.projects):
+            self.picker.current(self.active)
+            return
+        if index == self.active:
+            return
+        if not self.active:
+            self.saved = self.session, self.selector.get()
+        self.active = index
+        self.session = core.Session()
+        self.reset()
+        if not index and self.saved:
+            self.session, key = self.saved
+            self.saved = None
+            if self.session.directory:
+                self.display_sample()
+                if self.session.view:
+                    self.update_review()
+                    if key in [c["case_id"] for c in self.session.view["cases"]]:
+                        self.selector.set(key)
+                        self.preview()
+                    self.tabs.select(2)
+        self.present()
+
+    def clear_current(self):
+        from tkinter import messagebox
+        owner = self.generation
+        if self.job or messagebox.askyesno(self.tr(("清空当前会话", "Clear current session")),
+                self.tr(("丢弃当前项目的会话和审核选择？保留其他项目及磁盘历史。",
+                         "Discard this session and its review choices? Other projects and saved history stay intact.")),
+                parent=self.root, default="no") is not True:
+            return
+        if not self.current(owner):
+            return
+        self.projects[self.active] = None
+        self.session = core.Session()
+        self.reset()
+        self.present()
 
     def label(self, widget, text):
         self.static_labels.append((widget, text))
@@ -158,6 +370,8 @@ class Window:
         self.state.configure(text=self.tr(self.state_value))
         message, error = self.notice_value
         self.notice.configure(text=self.tr(message), foreground="#a73528" if error else "#155b91")
+        if hasattr(self, "projects"):
+            self.present()
         for index in self.pages:
             self.render(index)
 
@@ -184,6 +398,8 @@ class Window:
         # Render only cached projections. No callbacks into the controller.
         self.pro = not self.pro
         self.mode.configure(text=self.tr("专业模式   ·   切换到新手模式" if self.pro else "新手模式   ·   切换到专业模式"))
+        if getattr(self, "active", 0):
+            self.present()
         for index in self.pages:
             self.render(index)
         if self.last_error:
@@ -204,15 +420,20 @@ class Window:
         frame = self.frames[index]
         table = self.tables[index]
         frame.pack_forget()
+        for child in table.get_children():
+            table.delete(child)
         if rows and not self.pro:
+            frame.configure(width=self.px(240), height=self.row_height * (1 + min(self.visible_rows, len(rows))) + self.px(28))
             frame.pack(before=panel.frame, fill="x")
-            for child in table.get_children():
-                table.delete(child)
             keys = tuple(f"c{i}" for i in range(len(columns)))
             table.configure(columns=keys, height=min(self.visible_rows, len(rows)))
             for i, (key, name) in enumerate(zip(keys, columns)):
                 table.heading(key, text=self.tr(name))
-                width = max(105, min(480, max(len(str(self.tr(row[i]))) for row in rows) * (9 if self.language == i18n.EN else 16) + 24))
+                width = self.px(105)
+                measured = self.table_font.measure(str(self.tr(name)))
+                if isinstance(measured, int):
+                    longest = max(self.table_font.measure(str(self.tr(row[i]))) for row in rows)
+                    width = max(width, measured + self.px(30), longest + self.px(24))
                 table.column(key, width=width, minwidth=width)
             for row in rows:
                 tag = ""
@@ -237,6 +458,15 @@ class Window:
             self.guard(self.preview)
 
     def reset(self):
+        self.generation = object()
+        self.steps = []
+        self.stop.clear()
+        self.events = Queue()
+        self.message("")
+        self.records.configure(values=())
+        self.records.set("")
+        self.show(4, "刷新历史可读取本机已保存的报告。")
+        self.tabs.select(0)
         self.advice = False
         self.selector.configure(values=())
         self.selector.set("")
@@ -247,8 +477,16 @@ class Window:
             self.show(i, text)
 
     def load(self, sample):
+        if self.job or self.active:
+            return
         self.session.load(sample)
+        self.session.sample = sample
         self.reset()
+        self.display_sample()
+        self.present()
+
+    def display_sample(self):
+        sample = self.session.sample
         data = self.session.directory
         note = display.imports(data)
         label = "空气站样本" if sample == "air" else "缺失样本"
@@ -304,6 +542,9 @@ class Window:
         if action == "confirm" and not self.selector.get():
             raise core.Rejected("preview_first")
         self.session.change(action, self.selector.get() if action == "confirm" else None)
+        self.records.configure(values=())
+        self.records.set("")
+        self.show(4, "刷新历史可读取本机已保存的报告。")
         self.update_review()
 
     def suggestions(self):
@@ -314,17 +555,19 @@ class Window:
         self.message("模拟建议不会改变合同或确认状态。")
 
     def start(self):
-        if self.job:
+        if self.job or self.active:
             return
         self.stop.clear()
         self.steps = []
         self.show(3, "正在验证审核快照…")
         self.message("正在执行，取消将在当前用例结束后生效。")
+        self.picker.configure(state="disabled")
         self.job = Thread(target=self.execute)
         try:
             self.job.start()
         except Exception:
             self.job = None
+            self.picker.configure(state="readonly")
             raise
         for button in self.buttons:
             button.state(["disabled"])
@@ -360,6 +603,7 @@ class Window:
                 continue
             self.job.join()
             self.job = None
+            self.picker.configure(state="readonly")
             if self.closing:
                 self.root.destroy()
                 return
@@ -391,6 +635,8 @@ class Window:
             self.root.destroy()
 
     def manage(self):
+        if self.active:
+            return
         from tkinter import messagebox
         messagebox = i18n.Dialogs(messagebox, self.language)
         if self.job or self.closing or core.runner.workers_alive():
@@ -421,15 +667,8 @@ class Window:
             self.root.destroy()
             return
         self.session = core.Session()
-        self.steps = []
-        self.stop.clear()
-        self.events = Queue()
-        self.records.configure(values=())
-        self.records.set("")
-        for table in self.tables:
-            for child in table.get_children():
-                table.delete(child)
         self.reset()
+        self.present()
         self.show(4, "暂无报告。请先在执行页手动运行已确认用例。")
         self.tabs.select(0)
         self.message(("已核对归档 · " + batch if batch else "无历史需要归档") +
@@ -488,7 +727,11 @@ def main():
     except ImportError:
         sys.exit(i18n.text("缺少 Tkinter，请使用包含 Tk 的 Python。", language))
     try:
+        editor.start_dpi()
         root = tk.Tk()
+        if sys.platform == "win32":
+            import ctypes
+            editor.apply_dpi(root, ctypes.windll.user32)
     except tk.TclError:
         sys.exit(i18n.text("图形界面不可用，请在本机桌面运行。", language))
     if core.portable.frozen():

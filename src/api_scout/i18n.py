@@ -13,6 +13,14 @@ def initial_language():
 
 # Longest fragments first. Only trusted UI-generated text is translated.
 MESSAGES = {
+    "隔离项目": "Isolated project",
+    "单次模拟": "One-shot demo",
+    "OpenAPI 人工审核": "OpenAPI manual review",
+    "Postman 人工审核": "Postman manual review",
+    "OpenAPI 草稿": "OpenAPI drafts",
+    "Postman 草稿": "Postman drafts",
+    "Postman 只读预览": "Postman preview",
+    "OpenAPI 只读预览": "OpenAPI preview",
     "API Scout   /   本地工作台": "API Scout / Local workbench",
     "API Scout  ·  合成工作台": "API Scout · Synthetic workbench",
     "新手模式   ·   切换到专业模式": "Beginner → JSON",

@@ -1,73 +1,42 @@
-# API Scout · Offline API Testing Workbench
+# API Scout · 从预期到判定
 
-[English documentation](README.en.md) | 简体中文
+[English](README.en.md) · 源码版
 
-> 轻量级离线接口测试与质量验证工具 | Python · Tk · MIT
+同一个请求返回 HTTP 200，为什么一个用例通过，另一个失败？这个 Python/Tk 工作台把依据、断言、人工审核、执行许可和实际结果分开，让你能指出究竟哪一项与预期不符。
 
-API Scout 帮助学习者将合成 HTTP 记录整理为测试用例，明确预期结果、人工审核、执行本地受控测试，并查看可复验的报告。它不替代 Postman 或 pytest，也不是任意真实 API 的自动执行器。
+## 用两次练习看懂一次失败
 
-## Who is it for? / 面向人群
-
-For developers, software testers and learners who want an offline, inspectable workflow from synthetic HTTP records to reviewed test cases and evidence reports. No real credentials or external service required.
-
-面向软件测试、后端/全栈开发人员与接口测试初学者。把测试输入、人工确认、实际结果和失败原因放在同一工作台，并提供中文新手视图和 JSON 专业视图；当前仅执行固定合成场景。
-
-## Demo / 真实运行截图
-
-以下截图由公开源码版在独立 Windows 环境中实际执行内置虚构样本生成，不含真实业务数据。
-
-**1. 接口目录与人工审核**： [查看接口目录](docs/screenshots/01-interface-catalog.png)，先明确请求及预期，再逐条确认执行。
-
-![人工审核：预览测试输入和期望值](docs/screenshots/02-review-before-run.png)
-
-**2. 成功报告**：内置合成空气站场景 8 条确认用例全部通过。
-
-![八条用例执行通过](docs/screenshots/03-report-eight-pass.png)
-
-**3. 失败定位**：即使 HTTP 200，记录数预期 2、实际 1，依然正确判定失败；可切换为 [专业 JSON 视图](docs/screenshots/05-professional-json.png)。
-
-![HTTP 200 但业务字段断言失败](docs/screenshots/04-report-assertion-failure.png)
-
-## 中英文切换 / English support
-
-默认按系统区域语言选择中文或英文。在主工作台点击 **中文 / English** 即时切换，保持当前导入、审核选择、报告和专业 JSON 原样。通用项目窗口打开时继承语言；先保存草稿并关闭该窗口，即可在主窗口切换。该设置在当前会话生效。
-
-![English review and confirmation](docs/screenshots/06-english-review.png)
-
-![English result and assertion explanation](docs/screenshots/07-english-failure.png)
-
-## 核心能力
-
-- 导入合成请求记录，整理接口、测试合同和草稿；人工审批与确认后执行。
-- 默认新手模式显示中文说明，专业模式查看 JSON。
-- 在固定离线合成场景中编辑 GET / PATCH 等用例，检查状态码、字段值与类型，区分缺失、null、布尔和整数。
-- 查看 PASS / FAIL / TIMEOUT / CANCELLED 报告及历史；重置会话、可恢复归档。
-- 受限 OpenAPI JSON 对照和用例导出；当前模型建议为模拟，不接真实 AI。
-
-## 快速开始
-
-下载完整源码或克隆仓库到独立可写目录。Python 3.11+，桌面需 Tk；无需第三方运行包。独立 Windows 验证使用 Python 3.14.4，其他版本和干净机未全面验证。
-
-在根目录执行：
+在独立、可写的源码副本根目录操作，保留原始字节和目录结构。需要 Python 3.11 或更高版本，桌面需要 Tk。运行不依赖第三方 Python 包。以下命令依次读取合成样例、运行三项标准库检查、打开桌面。第二项含自动化的八个固定 AIR 合成用例，会使用本机回环。仅在允许该操作的环境运行。
 
     python -IB scout.py import tests/fixtures/air.json
     python -IB check_source.py -v
     python -IB desktop.py
 
-首条应接受 3 项；第二条运行 3 项标准库测试（含 8 条空气站用例）；第三条打开桌面工作台。
+1. 在空工作台主动点「五步预期练习」，选 A2。GET /demo/items 读取合成列表。
+2. 阅读 S1-v1。第一条规定 HTTP 200，第二条规定 data 是数组。两项都选「文档规定」。待确认或冲突时可继续阅读，不能审核发送。
+3. 选 200 和 array，核对后手动审核。审核不会发请求。
+4. 单独准备，在 30 秒内亲自确认一次。仅连接程序自己的 127.0.0.1 临时端口。修改、过期或复测都要重新审核和许可。
+5. 对照两行结果。A2 预期 PASS 只说明状态和类型匹配。重选 A1，HTTP 仍按文档，data 选「人工假设」并故意选 object。重新审核、准备、确认。实际为 array，预期教学 FAIL。没有证据据此判定后端缺陷、条数或库存。取消或阻塞也不能当作业务失败。
 
-**体验一：空气站样本。** 导入内置样本，阅读并审批合同，核对预期，逐条确认，再执行已确认用例、保存并查看报告。模拟建议不代替确认。
+窗口内可展开报告，满 20 条须明确清空。关闭该窗口丢弃这些记录。主界面可切换中文、英文和专业视图，查看支持的详细证据和 JSON。
 
-**体验二：通用项目。** 进入通用测试项目，选库存示例，填写虚构项目名，保存、预览、确认执行；预期 HTTP 200、库存 7、available=true。再改预期状态为 404，保存并重新确认，观察 FAIL 报告。历史中切换或复制 JSON 不会重新执行。
+## 复验其他路径
 
-## 范围与安全
+- 在示例与历史中打开空气站练习，建立 V1 审核、审批合同、逐例预览确认后运行并对照报告。用 V2 练习预期值差异。通用测试项目可选库存示例、保存、预览、确认，修改预期后重新核对。独立的单次模拟和固定项目窗口保留各自的许可流程。
+- 授权的本地合成 OpenAPI 或 Postman JSON 可做受限只读预览、草稿及审核。可用 scout.py 的 openapi、postman、draft-openapi、draft-postman 子命令，后接本机合成 JSON 的绝对路径。导入不会执行声明的端点。
+- 下列命令演示离线比较及创建本地草稿。compare 的末项也可换为 arrays 或 missing。将 SHEET 换为草稿返回的 sheet_id。先看 show 输出，只有本人同意 V1 合同及对应预期才依次审批和确认。export 只输出数据，不发送请求。
 
-仅供授权的离线隔离测试，当前公开样本均为虚构。请勿导入或上传真实 HAR、凭据、业务数据或未经授权的接口。真实 AI 模型、任意 API、广泛第三方兼容、干净机安装和二进制发行均未验证为公开支持项。运行会在工作副本生成本地数据和报告，请妥善备份。此仓只提供源码，不含 EXE 或完整私有回归套件。
+    python -IB scout.py compare tests/fixtures/openapi_match.json air
+    python -IB scout.py draft --contract tests/fixtures/air_contract_v1.json tests/fixtures/air.json
+    python -IB scout.py show SHEET
+    python -IB scout.py approve SHEET 1
+    python -IB scout.py confirm SHEET AIR-01 1
+    python -IB scout.py export SHEET 1 AIR-01
 
-复验与贡献、安全报告方式见 [SOURCE.md](SOURCE.md)。
+## 证据与边界
 
-## 参与和许可
+仅限合成练习。项目、草稿与历史报告可能写入本地，切勿使用真实流量、账号、密钥或业务数据。没有任意地址执行或真实模型调用，不能替代 Apifox 或 Postman。
 
-个人项目，由 huiyoudefish-create 主导，使用 GPT、Codex、DSH 进行 AI 辅助研发与复核。设计参考 Reverse API Engineer，保留 [上游原作者声明](THIRD_PARTY_NOTICES.md)。
+已有一次 Windows 11 AMD64 26300.9457 源码试用记录，Python 3.14.4、Tk 8.6.15、1024×768、Tk scaling 1.33300533。记录覆盖自动化 A2、A1 和复测，另有本人手动 A2，对报告折叠、依据用语和缺项提示有改善反馈。未验证此精简目录在其他 DPI 的表现、无提示新人教学效果、独立系统资源事件或完整桌面矩阵。未提供可执行包。
 
-本公开源码按 [MIT License](LICENSE) 提供；第三方材料采用其各自许可。
+个人项目，由 huiyoudefish-create 主导，使用 AI 辅助研发和复核。本公开源码按 [MIT License](LICENSE) 提供，第三方材料按各自许可，保留 [第三方声明](THIRD_PARTY_NOTICES.md)。

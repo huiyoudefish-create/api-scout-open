@@ -11,6 +11,9 @@ from .ingest import inspect
 from .limits import MAX_BYTES, Rejected
 
 USAGE = """scout.py import {tests/fixtures|samples}/NAME.{json|har} [--save]
+scout.py draft-openapi|draft-postman [--lang zh|en] ABSOLUTE_FILE.json
+scout.py postman [--lang zh|en] ABSOLUTE_FILE.json
+scout.py openapi [--lang zh|en] ABSOLUTE_FILE.json
 scout.py catalog FILE [FILE ...]
 scout.py draft [--contract FILE] FILE [FILE ...]
 scout.py suggest SHEET REVISION
@@ -173,6 +176,25 @@ def _review_command(root, args):
 
 
 def _run(args):
+    if args and args[0] in ("openapi", "postman", "draft-openapi", "draft-postman"):
+        if args[0].startswith("draft-"):
+            from functools import partial
+            from . import drafts
+            preview = partial(drafts.preview, postman=args[0] == "draft-postman")
+        elif args[0] == "postman":
+            from .postman import preview
+        else:
+            from .inventory import preview
+        lang = "en"
+        if args[1:2] == ["--lang"]:
+            lang = args[2] if len(args) > 2 else ""
+            args = args[:1] + args[3:]
+        if lang not in ("zh", "en") or len(args) != 2:
+            print(f"用法 / Usage: scout.py {args[0]} [--lang zh|en] ABSOLUTE_FILE.json", file=sys.stderr)
+            return 2
+        status, message = preview(args[1], lang == "en")
+        print(message, file=sys.stderr if status else sys.stdout)
+        return status
     if args in (["--help"], ["-h"]):
         print(USAGE)
         return 0
